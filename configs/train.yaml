@@ -7,8 +7,8 @@ data:
   epochs: null
   apply_chat_template: null
   enable_thinking: null
-  correctness_fn: null
 output_dir: null
+steps: null
 block_size: 4
 rollout:
   prompts_per_step: null
@@ -41,9 +41,16 @@ training:
   cache_max_bytes: null
   require_visible_future: null
   preserve_zero_support: null
+  teacher_temperature: null
+verifier:
+  timeout: null
+  workers: null
+  max_tests: null
+  image: null
+  chat: null
+  chat_threshold: null
 wandb:
   enabled: null
   project: null
   run_name: null
   run_id: null
-seed: null

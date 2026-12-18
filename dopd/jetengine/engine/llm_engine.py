@@ -41,16 +41,16 @@ class LLMEngine:
         atexit.register(self.exit)
 
     def offload_parameters(self, include_buffers: bool=False):
-        """
-        Replace all parameter (and buffer) storages with meta tensors.
-        Keeps shapes/dtypes, frees GPU/CPU memory.
-        """
+
+
+
+
 
         def offload_parameters_keep_buffers(model: torch.nn.Module):
-            """
-            Move *parameters* to meta to free memory while keeping buffers unchanged.
-            Works for any module tree.
-            """
+
+
+
+
             saved_buffers = []
             for mod in model.modules():
                 for bname, buf in list(mod._buffers.items()):
@@ -70,7 +70,7 @@ class LLMEngine:
         load_from_hf_model(self.model_runner.model, hf_model=hf_model)
 
     def sleep(self):
-        """Free GPU memory (parameters + KV cache + CUDA graphs) for training."""
+
         import gc
         mr = self.model_runner
         if hasattr(mr, 'graphs'):
@@ -94,7 +94,7 @@ class LLMEngine:
         print(f'JetEngine sleep: freed all GPU memory. Free: {free / 1000000000.0:.1f} GB / {total / 1000000000.0:.1f} GB')
 
     def wake_up(self, hf_model: nn.Module):
-        """Recreate model from HF weights and re-allocate KV cache after training."""
+
         mr = self.model_runner
         hf_config = self.config.hf_config
         default_dtype = torch.get_default_dtype()
@@ -116,11 +116,11 @@ class LLMEngine:
         print(f'JetEngine wake_up: reloaded. Free: {free / 1000000000.0:.1f} GB / {total / 1000000000.0:.1f} GB')
 
     def wake_up_from_path(self, checkpoint_path: str):
-        """Recreate model from safetensors checkpoint and re-allocate KV cache.
 
-        Uses JetEngine's own load_model (reads safetensors directly) to bypass
-        DeepSpeed ZeRO-3 hooks that would intercept from_pretrained.
-        """
+
+
+
+
         from dopd.jetengine.utils.loader import load_model as je_load_model
         mr = self.model_runner
         hf_config = self.config.hf_config
@@ -231,10 +231,10 @@ class LLMEngine:
         return outputs
 
     def generate_streaming(self, prompts: list[str] | list[list[int]], sampling_params: SamplingParams | list[SamplingParams], max_active: int | None=None, use_tqdm: bool=True) -> list[str]:
-        """
-        Stream prompts through the engine while keeping up to `max_active` sequences running.
-        As sequences finish, new prompts are added from the pending list to maximize GPU utilization.
-        """
+
+
+
+
         total = len(prompts)
         if not isinstance(sampling_params, list):
             sampling_params = [sampling_params] * total

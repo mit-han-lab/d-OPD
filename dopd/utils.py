@@ -30,7 +30,7 @@ def flatten_omega_conf(cfg: Any, resolve: bool=False) -> List[Tuple[str, Any]]:
     return ret
 
 class AverageMeter(object):
-    """Computes and stores the average and current value"""
+
 
     def __init__(self):
         self.reset()

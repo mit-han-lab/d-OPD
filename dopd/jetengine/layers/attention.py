@@ -6,8 +6,8 @@ import triton.language as tl
 from dopd.jetengine.utils.context import get_context
 from dopd.jetengine.engine.sequence import RunType
 from dopd.jetengine.kernels.triton.attention import sparse_attn_varlen
-# from jetengine.kernels.triton.attention import fused_kv_cache_attention
-# from jetengine.kernels.triton.attention import fused_kv_cache_attention_v5
+
+
 from flash_attn import flash_attn_with_kvcache
 
 
@@ -71,7 +71,7 @@ class BlockAttention(Attention):
         num_kv_heads,
     ):
         super().__init__(num_heads, head_dim, scale, num_kv_heads)
-    
+
     def forward(self, q: torch.Tensor, k: torch.Tensor, v: torch.Tensor):
         o: torch.Tensor
         q = q.view(-1, self.num_heads, self.head_dim)
@@ -83,7 +83,7 @@ class BlockAttention(Attention):
         should_store_whole = (context.run_type == RunType.PREFILL)
         if should_store_whole and k_cache.numel() and v_cache.numel():
             store_kvcache(k, v, k_cache, v_cache, context.slot_mapping)
-            
+
         if context.run_type == RunType.PREFILL:
             o = sparse_attn_varlen(q, k, v,
                                 cu_seqlens_q=context.cu_seqlens_q,
@@ -96,8 +96,8 @@ class BlockAttention(Attention):
             o = flash_attn_with_kvcache(q, k_cache=k_cache, v_cache=v_cache, k=k, v=v,
                                         cache_seqlens=context.context_lens,
                                         block_table=context.block_tables,
-                                        causal=False)  # Assuming non-causal for benchmark consistency     
+                                        causal=False)
         o = o.view(-1, self.num_heads * self.head_dim)
         return o
 
-        
+

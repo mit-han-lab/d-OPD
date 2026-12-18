@@ -1,4 +1,4 @@
-"""Verify runtime dependencies and small kernels, without model/data downloads."""
+
 import argparse
 from importlib.metadata import version
 from pathlib import Path
@@ -37,7 +37,6 @@ def main():
         from flash_attn import flash_attn_func, flash_attn_with_kvcache
         from dopd.jetengine.llm import LLM
         from dopd.jetengine.layers.attention import store_kvcache
-        torch.manual_seed(0)
         q, k, v = [torch.randn(1, 8, 2, 64, device='cuda', dtype=torch.bfloat16) for _ in range(3)]
         actual = flash_attn_func(q, k, v, causal=False)
         expected_attention = torch.nn.functional.scaled_dot_product_attention(

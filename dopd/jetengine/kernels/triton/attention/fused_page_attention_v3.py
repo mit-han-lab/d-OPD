@@ -4,7 +4,7 @@ import triton.language as tl
 import math
 from typing import Optional
 
-# Migrated from layers.fused_page_attention_v3 (v3, autotuned streaming)
+
 
 LOG2E = 1.4426950408889634
 
@@ -206,8 +206,8 @@ def fused_kv_cache_attention(
         cu_seqlens_q, cu_seqlens_k,
         num_seqs, block_len, block_size, num_q_heads, num_kv_heads, head_dim,
         float(sm_scale),
-        # BLOCK_M=head_dim if head_dim in (16, 32, 64, 128) else 16,
-        # BLOCK_N=64,
+
+
         BLOCK_DMODEL=head_dim,
     )
     return o

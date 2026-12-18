@@ -3,12 +3,12 @@ DIFFUSION_MASK_TOKEN_ID = 151669
 
 
 def ensure_diffusion_mask_token(tokenizer, mask_token=DIFFUSION_MASK_TOKEN, mask_token_id=DIFFUSION_MASK_TOKEN_ID):
-    """Make tokenizer expose the reserved diffusion mask token without resizing vocab.
 
-    Qwen tokenizers often already contain token id 151669 but do not mark it as
-    mask_token. Adding it as an additional special token records that mapping so
-    JetEngine, eval, and saved checkpoints agree with training.
-    """
+
+
+
+
+
     if tokenizer.mask_token_id == mask_token_id:
         return tokenizer
     existing_id = tokenizer.convert_tokens_to_ids(mask_token)

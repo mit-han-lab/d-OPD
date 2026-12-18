@@ -1,68 +1,39 @@
-"""Online student rollouts with the original block diffusion inference backend."""
-import random
-import torch
 import torch.distributed as dist
 from dopd.data import format_prompt
+from dopd.verifier import verify_many
 
 
-def init_engine(cfg):
+def init_engine(c):
     from transformers import AutoTokenizer
     from dopd.modeling import _register_a2d_model_classes
     from dopd.mask_token_utils import ensure_diffusion_mask_token
     from dopd.jetengine.llm import LLM
     _register_a2d_model_classes()
-    tokenizer = AutoTokenizer.from_pretrained(cfg.model.student, trust_remote_code=False)
-    ensure_diffusion_mask_token(tokenizer)
-    engine = LLM(
-        cfg.model.student, tensor_parallel_size=1, enforce_eager=True,
-        mask_token_id=tokenizer.mask_token_id, pad_token_id=tokenizer.pad_token_id,
-        block_length=cfg.block_size,
-        copy_pad_embedding_to_mask=cfg.model.copy_pad_embedding_to_mask,
-        gpu_memory_utilization=cfg.rollout.gpu_memory_utilization,
-        max_model_len=cfg.rollout.max_prompt_tokens + cfg.rollout.max_tokens,
-        max_num_batched_tokens=max(16384, cfg.rollout.max_prompt_tokens + cfg.rollout.max_tokens),
-    )
-    return engine, tokenizer
+    t = AutoTokenizer.from_pretrained(c.model.student, trust_remote_code=False)
+    ensure_diffusion_mask_token(t)
+    e = LLM(c.model.student, tensor_parallel_size=1, enforce_eager=True, mask_token_id=t.mask_token_id, pad_token_id=t.pad_token_id, block_length=c.block_size, copy_pad_embedding_to_mask=c.model.copy_pad_embedding_to_mask, gpu_memory_utilization=c.rollout.gpu_memory_utilization, max_model_len=c.rollout.max_prompt_tokens + c.rollout.max_tokens, max_num_batched_tokens=max(16384, c.rollout.max_prompt_tokens + c.rollout.max_tokens))
+    return e, t
 
 
-def generate(engine, tokenizer, records, cfg, step, correctness_fn):
+def generate(e, t, records, c, step):
     from dopd.jetengine.sampling_params import SamplingParams
     rank, world = dist.get_rank(), dist.get_world_size()
-    seed = int(cfg.seed) + step
-    prompts = [format_prompt(record, tokenizer, cfg) for record in records]
-    # Reject overlong prompts before generation, rather than silently misaligning
-    # the trajectory map / correctness labels when the trainer drops a row.
-    for prompt in prompts:
-        if len(tokenizer.encode(prompt)) > cfg.rollout.max_prompt_tokens:
-            raise ValueError('Prompt exceeds rollout.max_prompt_tokens; filter data or raise the limit')
-    indices = list(range(len(records)))
-    random.Random(seed).shuffle(indices)
-    indices = indices[rank::world]
-    params = [SamplingParams(
-        block_length=cfg.block_size, denoising_steps=cfg.denoise_step,
-        max_tokens=cfg.rollout.max_tokens, temperature=cfg.rollout.temperature,
-        topp=cfg.rollout.top_p, topk=cfg.rollout.top_k,
-        remasking_strategy=cfg.rollout.remasking_strategy,
-        dynamic_threshold=cfg.rollout.dynamic_threshold,
-        response_aligned_blocks=cfg.rollout.response_aligned_blocks,
-        seed=(seed * 1000003 + index) % (2**31 - 1),
-    ) for index in indices]
-    outputs = engine.generate_streaming([prompts[i] for i in indices], params,
-                                       max_active=cfg.rollout.max_active) if indices else []
-    if len(outputs) != len(indices):
-        raise RuntimeError('Rollout count does not match input prompts')
-    gathered = [None] * world
-    dist.all_gather_object(gathered, list(zip(indices, outputs)))
-    if rank != 0:
+    p = [format_prompt(r, t, c) for r in records]
+    if any(len(t.encode(s)) > c.rollout.max_prompt_tokens for s in p):
+        raise ValueError('prompt too long')
+    ids = list(range(rank, len(records), world))
+    q = [SamplingParams(block_length=c.block_size, denoising_steps=c.denoise_step, max_tokens=c.rollout.max_tokens, temperature=c.rollout.temperature, topp=c.rollout.top_p, topk=c.rollout.top_k, remasking_strategy=c.rollout.remasking_strategy, dynamic_threshold=c.rollout.dynamic_threshold, response_aligned_blocks=c.rollout.response_aligned_blocks) for _ in ids]
+    y = e.generate_streaming([p[i] for i in ids], q, max_active=c.rollout.max_active) if ids else []
+    z = [None] * world
+    dist.all_gather_object(z, list(zip(ids, y)))
+    if rank:
         return None
-    rows = []
-    for index, output in sorted(item for group in gathered for item in group):
-        response = output['text']
-        step_map = output['first_unmask_times']
-        if not step_map or len(step_map) != len(output['token_ids']):
-            raise RuntimeError('Rollout did not return a valid denoising trajectory')
-        correct = bool(correctness_fn(records[index], response)) if correctness_fn else False
-        rows.append({'prompt': prompts[index], 'response': response,
-                     'step_map': step_map, 'reward': float(correct),
-                     'hindsight_correctness': correct})
-    return rows
+    z = sorted(v for g in z for v in g)
+    g = verify_many([(records[i], o['text']) for i, o in z], c.verifier)
+    out = []
+    for (i, o), (ok, status) in zip(z, g):
+        m = o['first_unmask_times']
+        if not m or len(m) != len(o['token_ids']):
+            raise RuntimeError('invalid trajectory')
+        out.append({'prompt': p[i], 'response': o['text'], 'step_map': m, 'reward': float(ok), 'hindsight_correctness': bool(ok), 'domain': records[i].get('domain', ''), 'verifier_status': status})
+    return out

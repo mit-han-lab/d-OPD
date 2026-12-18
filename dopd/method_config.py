@@ -1,4 +1,4 @@
-"""Method parameters; no experiment or training recipe."""
+
 from dataclasses import dataclass
 from omegaconf import OmegaConf
 
@@ -16,6 +16,7 @@ class MethodConfig:
     exclude_eos_from_loss: bool | None = None
     score_chunk_size: int | None = None
     cache_max_bytes: int | None = None
+    teacher_temperature: float = 0.5
 
     def __post_init__(self):
         required = ("block_size", "top_k", "correctness_gate", "correction_strength")
@@ -43,6 +44,8 @@ class MethodConfig:
             raise ValueError("Future-aware correction requires block_size >= 2")
         if self.correction_strength < 0:
             raise ValueError("correction_strength must be nonnegative")
+        if self.teacher_temperature <= 0:
+            raise ValueError("teacher_temperature must be positive")
 
     def internal(self):
         return OmegaConf.create({"training": {
@@ -56,6 +59,7 @@ class MethodConfig:
             "hindsight_preserve_zero_support": self.preserve_zero_support,
             "hindsight_score_chunk_size": self.score_chunk_size,
             "hindsight_cache_max_bytes": self.cache_max_bytes,
+            "teacher_sampling_temperature": self.teacher_temperature,
 
         }})
 

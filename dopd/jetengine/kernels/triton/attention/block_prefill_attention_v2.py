@@ -48,12 +48,12 @@ def _staircase_attn_fwd_kernel_varlen_v2(
     V_head_ptr = V + kv_head_idx * stride_vh
     O_head_ptr = Out + head_idx * stride_oh
 
-    # ---------- outer tiles over M (queries) ----------
+
     num_m_iters = (q_seq_len + BLOCK_M - 1) // BLOCK_M
-    for it_m in range(num_m_iters):  # -> scf.for (supported)
+    for it_m in range(num_m_iters):
         start_m = it_m * BLOCK_M
 
-        # running softmax state for this M-tile
+
         m_i = tl.full([BLOCK_M], -float("inf"), dtype=tl.float32)
         l_i = tl.zeros([BLOCK_M], dtype=tl.float32)
         acc = tl.zeros([BLOCK_M, BLOCK_DMODEL], dtype=tl.float32)
@@ -70,7 +70,7 @@ def _staircase_attn_fwd_kernel_varlen_v2(
         q = tl.load(Q_block_ptr, boundary_check=(0,))
         q = (q * q_scale).to(q.dtype)
 
-        # staircase window end bound for this M-tile
+
         q_block_rel_end = tl.minimum(start_m + BLOCK_M - 1, q_seq_len - 1)
         max_band = q_block_rel_end >> LOG2_STAIRS
         end_n = (max_band + 1) << LOG2_STAIRS
@@ -80,14 +80,14 @@ def _staircase_attn_fwd_kernel_varlen_v2(
         m_valid = offs_m < q_seq_len
         row_band = offs_m >> LOG2_STAIRS
         col_limit_abs = ((row_band + 1) << LOG2_STAIRS) - \
-            1  # inclusive upper col bound
+            1
 
-        # ---------- inner tiles over N (keys/values) ----------
+
         num_n_iters = (end_n + BLOCK_N - 1) // BLOCK_N
-        for it_n in range(num_n_iters):  # -> scf.for (supported)
+        for it_n in range(num_n_iters):
             start_n = it_n * BLOCK_N
-            # NOTE: We intentionally iterate up to ceil(end_n/BLOCK_N).
-            # Masking below ensures correctness when start_n >= end_n or tail overflow.
+
+
 
             k_block_abs_start = k_seq_start + start_n
             K_iter_ptr = tl.make_block_ptr(
@@ -110,7 +110,7 @@ def _staircase_attn_fwd_kernel_varlen_v2(
             k = tl.load(K_iter_ptr, boundary_check=(0,), cache_modifier=".cg")
             v = tl.load(V_iter_ptr, boundary_check=(0,), cache_modifier=".cg")
 
-            qk = tl.dot(q, tl.trans(k))  # [M,N]
+            qk = tl.dot(q, tl.trans(k))
 
             offs_n_rel = tl.arange(0, BLOCK_N)
             offs_n_abs = start_n + offs_n_rel
@@ -121,7 +121,7 @@ def _staircase_attn_fwd_kernel_varlen_v2(
 
             qk = tl.where(mask, qk, -1.0e6)
 
-            # stable running softmax
+
             m_i_new = tl.maximum(m_i, tl.max(qk, axis=1))
             alpha = tl.exp2(m_i - m_i_new)
             p = tl.exp2(qk - m_i_new[:, None])
@@ -132,7 +132,7 @@ def _staircase_attn_fwd_kernel_varlen_v2(
             m_i = m_i_new
             acc = tl.dot(p.to(v.dtype), v, acc)
 
-        # normalize and write out this M-tile
+
         l_i_safe = tl.where(l_i == 0, 1.0, l_i)
         acc = acc / l_i_safe[:, None]
 

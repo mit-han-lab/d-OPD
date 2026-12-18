@@ -1,9 +1,10 @@
-"""Future-aware teacher correction and token-level distillation objective.
 
-Model loading, trajectory generation and the training loop are supplied by the caller.
-"""
+
+
+
 import torch
 import torch.nn.functional as F
+from dopd.scorer import score as _score_jobs
 from omegaconf import OmegaConf
 
 _HINDSIGHT_STAT_KEYS = ('rows', 'correct_rows', 'rows_with_jobs', 'rows_with_apply', 'eligible_left_positions', 'jobs', 'applied_positions', 'candidate_tokens', 'finite_candidate_tokens', 'scored_branches', 'skipped_no_visible_blocks', 'skipped_no_future_blocks', 'skipped_no_loss_positions', 'skipped_no_candidates', 'skipped_correctness_only_rows', 'skipped_nonfinite_jobs', 'skipped_bad_normalizer_jobs')
@@ -257,9 +258,10 @@ def _apply_aligned_hindsight_correction(teacher_logprobs, student_logprobs, teac
             continue
         if stats is not None:
             stats['rows_with_jobs'] += 1
-        shared_cache = _build_aligned_ar_cache(ar_teacher, sequence, position_ids, pad_id)
-        for left_abs, candidates, branch_tokens, prefix_length, future_start_abs, future_end_abs in jobs:
-            scores = _score_aligned_future_branches(ar_teacher, shared_cache, sequence, position_ids, prefix_length=prefix_length, branch_pos=left_abs, branch_token_ids=branch_tokens.to(sequence.device), future_start=future_start_abs, future_end=future_end_abs, pad_id=pad_id, max_chunk_size=max_chunk_size, max_cache_bytes=int(_training_value(config, 'hindsight_cache_max_bytes', 16 * 1024 ** 3)))
+        cache_len = max(j[3] for j in jobs)
+        shared_cache = _build_aligned_ar_cache(ar_teacher, sequence[:cache_len], position_ids[:cache_len], pad_id)
+        all_scores = _score_jobs(ar_teacher, shared_cache, sequence, position_ids, jobs, pad_id, max_chunk_size, float(_training_value(config, 'teacher_sampling_temperature', 1.0)), int(_training_value(config, 'hindsight_cache_max_bytes', 16 * 1024 ** 3)))
+        for (left_abs, candidates, branch_tokens, prefix_length, future_start_abs, future_end_abs), scores in zip(jobs, all_scores):
             baseline_score = scores[0]
             candidate_scores = scores[1:]
             deltas = candidate_scores - baseline_score
@@ -292,14 +294,14 @@ def _apply_aligned_hindsight_correction(teacher_logprobs, student_logprobs, teac
 
 
 def correct_teacher(*, config, **kwargs):
-    """Correct teacher log-probabilities for a caller-supplied denoising state.
 
-    ``config`` is MethodConfig; other arguments follow the tensor interface of
-    ``_apply_aligned_hindsight_correction``. Supply a frozen AR scoring model.
-    """
+
+
+
+
     return _apply_aligned_hindsight_correction(config=config.internal(), **kwargs)
 
 
 def distillation_loss(teacher_logprobs, student_logprobs, config):
-    """Return per-token forward KL; the caller applies the loss mask and reduction."""
+
     return _compute_token_divergence(teacher_logprobs, student_logprobs, config.internal())

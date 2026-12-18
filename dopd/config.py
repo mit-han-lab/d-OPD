@@ -1,4 +1,4 @@
-"""Public configuration and translation to the extracted training implementation."""
+
 from pathlib import Path
 from omegaconf import OmegaConf
 
@@ -25,6 +25,7 @@ def load_config(path, overrides=()):
             "preserve_zero_support": "training.preserve_zero_support",
             "exclude_eos_from_loss": "training.exclude_eos_from_loss",
             "score_chunk_size": "training.score_chunk_size", "cache_max_bytes": "training.cache_max_bytes",
+            "teacher_temperature": "training.teacher_temperature",
         }
         for key, value in method.items():
             if key not in mapping:
@@ -37,14 +38,19 @@ def load_config(path, overrides=()):
     for key in ('block_size', 'denoise_step', 'data.epochs', 'rollout.prompts_per_step',
                 'rollout.max_tokens', 'rollout.max_prompt_tokens', 'rollout.max_active',
                 'training.batch_size_per_gpu', 'training.gradient_accumulation_steps',
-                'training.candidate_top_k', 'training.score_chunk_size', 'training.save_every'):
+                'training.candidate_top_k', 'training.score_chunk_size', 'training.save_every',
+                'verifier.workers', 'verifier.max_tests'):
         value = OmegaConf.select(cfg, key)
         if isinstance(value, bool) or not isinstance(value, int) or value < 1:
             raise ValueError(f'{key} must be a positive integer')
     if cfg.block_size < 2:
         raise ValueError('d-OPD requires block_size >= 2 for future context')
+    if cfg.steps is not None and (isinstance(cfg.steps, bool) or not isinstance(cfg.steps, int) or cfg.steps < 1):
+        raise ValueError('steps must be a positive integer')
     if cfg.training['lambda'] < 0:
         raise ValueError('training.lambda must be nonnegative')
+    if cfg.training.teacher_temperature <= 0:
+        raise ValueError('training.teacher_temperature must be positive')
     if not 0 < cfg.rollout.gpu_memory_utilization < 1:
         raise ValueError('rollout.gpu_memory_utilization must lie in (0, 1)')
     return cfg
@@ -62,11 +68,12 @@ def training_config(cfg, total_steps):
             'copy_pad_embedding_to_mask': cfg.model.copy_pad_embedding_to_mask},
         'dataset': {'optimization_data': 'rollouts'},
         'rollout': {'num_task_per_step': r.prompts_per_step, 'num_response_per_task': 1},
-        'training': {'seed': cfg.seed, 'block_size': cfg.block_size,
+        'training': {'block_size': cfg.block_size,
             'hindsight_lambda': t['lambda'], 'hindsight_correctness_only': t.correctness_gate,
             'hindsight_top_k': t.candidate_top_k, 'hindsight_require_visible_future': t.require_visible_future,
             'hindsight_preserve_zero_support': t.preserve_zero_support, 'hindsight_score_chunk_size': t.score_chunk_size,
             'hindsight_cache_max_bytes': t.cache_max_bytes,
+            'teacher_sampling_temperature': t.teacher_temperature,
             'top_k_logits': t.loss_top_k, 'batch_size_lm': t.batch_size_per_gpu,
             'gradient_accumulation_steps': t.gradient_accumulation_steps,
             'mixed_precision': 'bf16', 'enable_tf32': True, 'num_train_epochs': 1,

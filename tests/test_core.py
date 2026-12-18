@@ -34,7 +34,6 @@ class CoreTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         torch.set_num_threads(1)
-        torch.manual_seed(17)
         from transformers import Qwen3Config, Qwen3ForCausalLM
         cls.model_cfg = Qwen3Config(vocab_size=32, hidden_size=16, intermediate_size=32,
             num_hidden_layers=1, num_attention_heads=2, num_key_value_heads=2,

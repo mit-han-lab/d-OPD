@@ -22,10 +22,10 @@ def top_p_logits(logits, p):
     return logits
 
 def sample_with_temperature_topk_topp(logits, temperature=1.0, top_k=0, top_p=1.0):
-    orig_shape = logits.shape[:-1]    # [batch, block]
+    orig_shape = logits.shape[:-1]
     vocab_size = logits.shape[-1]
 
-    logits = logits.reshape(-1, vocab_size)  # [batch*block, vocab]
+    logits = logits.reshape(-1, vocab_size)
 
     if temperature == 0.0 or top_k == 1:
         token = torch.argmax(logits, dim=-1, keepdim=True)
@@ -39,9 +39,9 @@ def sample_with_temperature_topk_topp(logits, temperature=1.0, top_k=0, top_p=1.
         logits = top_k_logits(logits, top_k)
     if top_p < 1.0:
         logits = top_p_logits(logits, top_p)
-    probs = F.softmax(logits, dim=-1)  # shape: [batch*block, vocab]
+    probs = F.softmax(logits, dim=-1)
     assert probs.dim() == 2
-    token = torch.multinomial(probs, num_samples=1) # [batch*block, 1]
-    token_prob = torch.gather(probs, -1, token)     # [batch*block, 1]
+    token = torch.multinomial(probs, num_samples=1)
+    token_prob = torch.gather(probs, -1, token)
 
     return token.view(*orig_shape), token_prob.view(*orig_shape)

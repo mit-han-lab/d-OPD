@@ -9,3 +9,4 @@ preserve_zero_support: null
 exclude_eos_from_loss: null
 score_chunk_size: null
 cache_max_bytes: null
+teacher_temperature: 0.5

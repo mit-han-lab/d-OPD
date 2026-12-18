@@ -19,14 +19,14 @@ class Context:
 
 _CONTEXT = Context()
 
-# JetEngine tensor-parallel dimensions. Set by ModelRunner before model
-# construction so that model code uses the JetEngine tp size (not the
-# potentially-larger training world size from accelerate/DeepSpeed).
+
+
+
 _JE_TP_SIZE: int = 1
 _JE_TP_RANK: int = 0
 
 def get_je_tp() -> tuple[int, int]:
-    """Return (tp_size, tp_rank) for JetEngine tensor parallelism."""
+
     return _JE_TP_SIZE, _JE_TP_RANK
 
 def set_je_tp(tp_size: int, tp_rank: int):

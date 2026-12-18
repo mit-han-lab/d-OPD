@@ -12,13 +12,13 @@ from omegaconf import OmegaConf
 import wandb
 import torch
 import torch.nn.functional as F
+from dopd.scorer import score as _score_jobs
 from torch.optim import AdamW
 from transformers import AutoTokenizer, AutoModelForCausalLM
 from dopd.mask_token_utils import copy_pad_embedding_to_mask, ensure_diffusion_mask_token
 from accelerate import Accelerator
 from accelerate.utils import DeepSpeedPlugin
 from accelerate.logging import get_logger
-from accelerate.utils import set_seed
 from dopd.prompting_utils import UniversalPrompting
 from dopd.lr_schedulers import get_scheduler
 from dopd.logging import set_verbosity_info, set_verbosity_error
@@ -419,9 +419,10 @@ def _apply_aligned_hindsight_correction(teacher_logprobs, student_logprobs, teac
             continue
         if stats is not None:
             stats['rows_with_jobs'] += 1
-        shared_cache = _build_aligned_ar_cache(ar_teacher, sequence, position_ids, pad_id)
-        for left_abs, candidates, branch_tokens, prefix_length, future_start_abs, future_end_abs in jobs:
-            scores = _score_aligned_future_branches(ar_teacher, shared_cache, sequence, position_ids, prefix_length=prefix_length, branch_pos=left_abs, branch_token_ids=branch_tokens.to(sequence.device), future_start=future_start_abs, future_end=future_end_abs, pad_id=pad_id, max_chunk_size=max_chunk_size, max_cache_bytes=int(_training_value(config, 'hindsight_cache_max_bytes', 16 * 1024 ** 3)))
+        cache_len = max(j[3] for j in jobs)
+        shared_cache = _build_aligned_ar_cache(ar_teacher, sequence[:cache_len], position_ids[:cache_len], pad_id)
+        all_scores = _score_jobs(ar_teacher, shared_cache, sequence, position_ids, jobs, pad_id, max_chunk_size, float(_training_value(config, 'teacher_sampling_temperature', 1.0)), int(_training_value(config, 'hindsight_cache_max_bytes', 16 * 1024 ** 3)))
+        for (left_abs, candidates, branch_tokens, prefix_length, future_start_abs, future_end_abs), scores in zip(jobs, all_scores):
             baseline_score = scores[0]
             candidate_scores = scores[1:]
             deltas = candidate_scores - baseline_score
@@ -453,10 +454,10 @@ def _apply_aligned_hindsight_correction(teacher_logprobs, student_logprobs, teac
     return corrected
 
 def _combine_rounds_one_state_per_block(per_prompt_ext, per_prompt_pm, clean_input_ids, L0, L1, block_size):
-    """Stitch a trajectory's T denoising rounds into a single training row,
-    independently sampling one round per block for the block's tail + pmask.
-    The prompt and clean response are invariant across rounds.
-    """
+
+
+
+
     ext = torch.stack(per_prompt_ext, dim=0)
     pm = torch.stack(per_prompt_pm, dim=0)
     tail = clean_input_ids[L0:L0 + L1].clone()
@@ -491,7 +492,7 @@ class TrainDataset(Dataset):
         return (idx, self.extended_input_ids[idx], self.p_mask[idx], self.tok_idx_ext[idx], self.labels[idx], self.reward[idx], self.hindsight_correctness[idx])
 
 def _checkpoint_save_policy(config):
-    """Return (save named epoch checkpoint, persist full state) for this step."""
+
     current_step = int(config.experiment.current_epoch)
     save_every = int(config.experiment.get('save_every', 10))
     periodic = save_every > 0 and current_step % save_every == 0
@@ -682,12 +683,12 @@ def load_lr_scheduler_state(lr_scheduler, config, name):
     return True
 
 def init_training(config):
-    """One-time initialization of the training engine.
 
-    Creates Accelerator, loads student + teacher models, optimizer, LR scheduler.
-    Returns a state dict used by train_one_step().
-    Must be called inside an `accelerate launch` distributed context.
-    """
+
+
+
+
+
     wandb_enabled = bool(config.wandb.get('enabled', True))
     project_name = config.experiment.project
     if config.experiment.current_epoch > 1 or not config.experiment.start_from_scratch:
@@ -734,10 +735,6 @@ def init_training(config):
         config_path = Path(config.experiment.project) / 'config.yaml'
         logging.info(f'Saving config to {config_path}')
         OmegaConf.save(config, config_path)
-    _env_seed = os.environ.get('DOPD_SEED')
-    _step_seed = int(_env_seed) if _env_seed is not None else config.training.seed
-    if _step_seed is not None:
-        set_seed(_step_seed)
     logger.info('Loading models and optimizer')
     tokenizer = AutoTokenizer.from_pretrained(pretrained_model, trust_remote_code=True)
     ensure_diffusion_mask_token(tokenizer)
@@ -832,11 +829,11 @@ def init_training(config):
     return {'accelerator': accelerator, 'model': model, 'teacher_model': teacher_model, 'hindsight_scorer_model': hindsight_scorer_model, 'tokenizer': tokenizer, 'optimizer': optimizer, 'lr_scheduler': lr_scheduler, 'uni_prompting': uni_prompting, 'mask_id': mask_id, 'pad_id': pad_id, 'model_base': 'bd3lm', 'student_total_params': _student_total_params, 'teacher_total_params': _teacher_total_params, 'cumulative_loss_tokens': cumulative_loss_tokens, 'wandb_enabled': wandb_enabled}
 
 def train_one_step(state, config):
-    """Run one training step using persistent state from init_training().
 
-    Reads data from {project_name}/temp_data/{optimization_data}.json,
-    trains for num_train_epochs, saves checkpoint.
-    """
+
+
+
+
     accelerator = state['accelerator']
     model = state['model']
     teacher_model = state['teacher_model']
@@ -1075,7 +1072,7 @@ def train_one_step(state, config):
                 replace_x0_indices = torch.arange(start=L0 + block_size - 1, end=L0 + L1, step=block_size, device=logits_teacher.device)
                 logits_teacher[:, replace_x0_indices] = logits_teacher_full[:, replace_x0_indices]
             logits_teacher = logits_teacher.roll(dims=1, shifts=1)
-            _lt = logits_teacher.float()
+            _lt = logits_teacher.float() / float(_training_value(config, 'teacher_sampling_temperature', 1.0))
             teacher_logprobs = F.log_softmax(_lt, dim=-1)
         hindsight_stats = {}
         teacher_logprobs = _apply_aligned_hindsight_correction(teacher_logprobs=teacher_logprobs, student_logprobs=log_probs, teacher_model=teacher_model, hindsight_scorer_model=hindsight_scorer_model, extended_input_ids=extended_input_ids, tok_idx_ext=tok_idx_ext, L0=L0, L1=L1, tokenizer=tokenizer, config=config, rewards=adv, hindsight_correctness=hindsight_correctness, stats=hindsight_stats)

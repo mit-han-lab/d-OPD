@@ -101,7 +101,7 @@ class BlockManager:
             assert block.ref_count == 0, f"Block {block_id} has ref_count {block.ref_count}"
             block.reset()
             self.used_block_ids.add(block_id)
-            # self.free_block_ids.remove(block_id)
+
             seq.block_table.append(block_id)
 
     def can_append(self, seq: Sequence) -> bool:

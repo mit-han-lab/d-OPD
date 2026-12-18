@@ -1,4 +1,4 @@
-"""Create an untrained diffusion student from a local dense Qwen3 checkpoint."""
+
 import argparse
 from pathlib import Path
 

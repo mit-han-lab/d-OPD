@@ -5,12 +5,12 @@ from dopd.jetengine.sampling_params import SamplingParams
 
 
 class SequenceStatus(Enum):
-    WAITING = auto()      # Has a prompt part to prefill
-    PREFILLING = auto()   # Is currently in a prefill model run
-    DENOISING = auto()    # Is ready for or in a denoise model run
-    SAVING = auto()       # Is ready for or in a save model run
+    WAITING = auto()
+    PREFILLING = auto()
+    DENOISING = auto()
+    SAVING = auto()
     FINISHED = auto()
-    
+
 class RunType(Enum):
     PREFILL = auto()
     DENOISE = auto()
@@ -39,7 +39,7 @@ class Sequence:
                 self.block_length - len(first_denoise_part)
             )
         self.num_tokens = len(self.token_ids)
-        self.num_prompt_tokens = prompt_len # Keep track of the original full prompt length
+        self.num_prompt_tokens = prompt_len
 
         self.num_to_transfer = 0
         self.current_denoising_step = 0
@@ -48,14 +48,14 @@ class Sequence:
         self.first_unmask_steps: list[int] = []
         self.block_first_unmask_steps: list[int] | None = [0] * len(self.intermediate_block_tokens)
         self.global_denoising_step = 0
-        
-        # initial status based on whether prefill is needed.
+
+
         if self.num_prefill_tokens > 0:
             self.status = SequenceStatus.WAITING
         else:
             self.status = SequenceStatus.DENOISING
 
-        # Block Diffusion parameters
+
         self.temperature = sampling_params.temperature
         self.stop_words = sampling_params.stop_words if sampling_params.stop_words is not None else []
         self.top_k = sampling_params.topk
@@ -67,12 +67,9 @@ class Sequence:
         self.dynamic_threshold = sampling_params.dynamic_threshold
         self.eb_threshold = sampling_params.eb_threshold
         self.mask_token_id = mask_token_id
-        self.seed = sampling_params.seed
-        self._sampling_generator = None
-        self._sampling_generator_device = None
         self.num_transfer_tokens_per_step = self._get_num_transfer_tokens()
 
-        # State for KV Caching
+
         self.num_cached_tokens = 0
         self.block_table = []
 
@@ -91,14 +88,7 @@ class Sequence:
         return num_tokens
 
     def sampling_generator(self, device):
-        if self.seed is None:
-            return None
-        device = torch.device(device)
-        if self._sampling_generator is None or self._sampling_generator_device != device:
-            self._sampling_generator = torch.Generator(device=device)
-            self._sampling_generator.manual_seed(int(self.seed))
-            self._sampling_generator_device = device
-        return self._sampling_generator
+        return None
 
     def start_new_block(self):
         self.current_denoising_step = 0
@@ -140,7 +130,7 @@ class Sequence:
         return self.num_tokens + self.block_length
 
     def num_new_blocks_needed(self, block_size: int) -> int:
-        # Required KV blocks for context + current denoise block minus already allocated blocks.
+
         required_blocks = (self.num_tokens + self.block_length + block_size - 1) // block_size
         return max(0, required_blocks - len(self.block_table))
 
@@ -178,14 +168,14 @@ class Sequence:
         self.num_tokens += 1
 
     def __getstate__(self):
-        # Simplified for multiprocessing; customize as needed
+
         return (self.seq_id, self.status, self.token_ids, self.num_tokens, self.num_prompt_tokens,
                 self.num_cached_tokens, self.block_table, self.intermediate_block_tokens, self.current_denoising_step,
                 self.first_unmask_steps, self.block_first_unmask_steps, self.global_denoising_step)
 
     def __setstate__(self, state):
-        (self.seq_id, self.status, self.token_ids, self.num_tokens, self.num_prompt_tokens, 
+        (self.seq_id, self.status, self.token_ids, self.num_tokens, self.num_prompt_tokens,
          self.num_cached_tokens, self.block_table, self.intermediate_block_tokens, self.current_denoising_step,
          self.first_unmask_steps, self.block_first_unmask_steps, self.global_denoising_step) = state
-    
-    
+
+

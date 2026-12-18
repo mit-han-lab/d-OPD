@@ -1,31 +1,31 @@
-# coding=utf-8
-# Copyright 2023 Optuna, Hugging Face
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-""" Logging utilities."""
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 import logging
 import os
 import sys
 import threading
-from logging import CRITICAL  # NOQA
-from logging import DEBUG  # NOQA
-from logging import ERROR  # NOQA
-from logging import FATAL  # NOQA
-from logging import INFO  # NOQA
-from logging import NOTSET  # NOQA
-from logging import WARN  # NOQA
-from logging import WARNING  # NOQA
+from logging import CRITICAL
+from logging import DEBUG
+from logging import ERROR
+from logging import FATAL
+from logging import INFO
+from logging import NOTSET
+from logging import WARN
+from logging import WARNING
 from typing import Optional
 
 from tqdm import auto as tqdm_lib
@@ -47,10 +47,10 @@ _tqdm_active = True
 
 
 def _get_default_logging_level():
-    """
-    If muse_VERBOSITY env var is set to one of the valid choices return that as the new default level. If it is
-    not - fall back to `_default_log_level`
-    """
+
+
+
+
     env_level_str = os.getenv("muse_VERBOSITY", None)
     if env_level_str:
         if env_level_str in log_levels:
@@ -75,12 +75,12 @@ def _configure_library_root_logger() -> None:
 
     with _lock:
         if _default_handler:
-            # This library has already configured the library root logger.
+
             return
-        _default_handler = logging.StreamHandler()  # Set sys.stderr as stream.
+        _default_handler = logging.StreamHandler()
         _default_handler.flush = sys.stderr.flush
 
-        # Apply our default configuration to the library root logger.
+
         library_root_logger = _get_library_root_logger()
         library_root_logger.addHandler(_default_handler)
         library_root_logger.setLevel(_get_default_logging_level())
@@ -105,11 +105,11 @@ def get_log_levels_dict():
 
 
 def get_logger(name: Optional[str] = None) -> logging.Logger:
-    """
-    Return a logger with the specified name.
 
-    This function is not supposed to be directly accessed unless you are writing a custom muse module.
-    """
+
+
+
+
 
     if name is None:
         name = _get_library_name()
@@ -119,69 +119,69 @@ def get_logger(name: Optional[str] = None) -> logging.Logger:
 
 
 def get_verbosity() -> int:
-    """
-    Return the current level for the 🤗 muse' root logger as an int.
 
-    Returns:
-        `int`: The logging level.
 
-    <Tip>
 
-    🤗 muse has following logging levels:
 
-    - 50: `muse.logging.CRITICAL` or `muse.logging.FATAL`
-    - 40: `muse.logging.ERROR`
-    - 30: `muse.logging.WARNING` or `muse.logging.WARN`
-    - 20: `muse.logging.INFO`
-    - 10: `muse.logging.DEBUG`
 
-    </Tip>"""
+
+
+
+
+
+
+
+
+
+
+
+
 
     _configure_library_root_logger()
     return _get_library_root_logger().getEffectiveLevel()
 
 
 def set_verbosity(verbosity: int) -> None:
-    """
-    Set the verbosity level for the 🤗 muse' root logger.
 
-    Args:
-        verbosity (`int`):
-            Logging level, e.g., one of:
 
-            - `muse.logging.CRITICAL` or `muse.logging.FATAL`
-            - `muse.logging.ERROR`
-            - `muse.logging.WARNING` or `muse.logging.WARN`
-            - `muse.logging.INFO`
-            - `muse.logging.DEBUG`
-    """
+
+
+
+
+
+
+
+
+
+
+
 
     _configure_library_root_logger()
     _get_library_root_logger().setLevel(verbosity)
 
 
 def set_verbosity_info():
-    """Set the verbosity to the `INFO` level."""
+
     return set_verbosity(INFO)
 
 
 def set_verbosity_warning():
-    """Set the verbosity to the `WARNING` level."""
+
     return set_verbosity(WARNING)
 
 
 def set_verbosity_debug():
-    """Set the verbosity to the `DEBUG` level."""
+
     return set_verbosity(DEBUG)
 
 
 def set_verbosity_error():
-    """Set the verbosity to the `ERROR` level."""
+
     return set_verbosity(ERROR)
 
 
 def disable_default_handler() -> None:
-    """Disable the default handler of the HuggingFace muse' root logger."""
+
 
     _configure_library_root_logger()
 
@@ -190,7 +190,7 @@ def disable_default_handler() -> None:
 
 
 def enable_default_handler() -> None:
-    """Enable the default handler of the HuggingFace muse' root logger."""
+
 
     _configure_library_root_logger()
 
@@ -199,7 +199,7 @@ def enable_default_handler() -> None:
 
 
 def add_handler(handler: logging.Handler) -> None:
-    """adds a handler to the HuggingFace muse' root logger."""
+
 
     _configure_library_root_logger()
 
@@ -208,7 +208,7 @@ def add_handler(handler: logging.Handler) -> None:
 
 
 def remove_handler(handler: logging.Handler) -> None:
-    """removes given handler from the HuggingFace muse' root logger."""
+
 
     _configure_library_root_logger()
 
@@ -217,32 +217,32 @@ def remove_handler(handler: logging.Handler) -> None:
 
 
 def disable_propagation() -> None:
-    """
-    Disable propagation of the library log outputs. Note that log propagation is disabled by default.
-    """
+
+
+
 
     _configure_library_root_logger()
     _get_library_root_logger().propagate = False
 
 
 def enable_propagation() -> None:
-    """
-    Enable propagation of the library log outputs. Please disable the HuggingFace muse' default handler to prevent
-    double logging if the root logger has been configured.
-    """
+
+
+
+
 
     _configure_library_root_logger()
     _get_library_root_logger().propagate = True
 
 
 def enable_explicit_format() -> None:
-    """
-    Enable explicit formatting for every HuggingFace muse' logger. The explicit formatter is as follows:
-    ```
-        [LEVELNAME|FILENAME|LINE NUMBER] TIME >> MESSAGE
-    ```
-    All handlers currently bound to the root logger are affected by this method.
-    """
+
+
+
+
+
+
+
     handlers = _get_library_root_logger().handlers
 
     for handler in handlers:
@@ -251,11 +251,11 @@ def enable_explicit_format() -> None:
 
 
 def reset_format() -> None:
-    """
-    Resets the formatting for HuggingFace muse' loggers.
 
-    All handlers currently bound to the root logger are affected by this method.
-    """
+
+
+
+
     handlers = _get_library_root_logger().handlers
 
     for handler in handlers:
@@ -263,10 +263,10 @@ def reset_format() -> None:
 
 
 def warning_advice(self, *args, **kwargs):
-    """
-    This method is identical to `logger.warning()`, but if env var muse_NO_ADVISORY_WARNINGS=1 is set, this
-    warning will not be printed
-    """
+
+
+
+
     no_advisory_warnings = os.getenv("muse_NO_ADVISORY_WARNINGS", False)
     if no_advisory_warnings:
         return
@@ -277,18 +277,18 @@ logging.Logger.warning_advice = warning_advice
 
 
 class EmptyTqdm:
-    """Dummy tqdm which doesn't do anything."""
 
-    def __init__(self, *args, **kwargs):  # pylint: disable=unused-argument
+
+    def __init__(self, *args, **kwargs):
         self._iterator = args[0] if args else None
 
     def __iter__(self):
         return iter(self._iterator)
 
     def __getattr__(self, _):
-        """Return empty function."""
 
-        def empty_fn(*args, **kwargs):  # pylint: disable=unused-argument
+
+        def empty_fn(*args, **kwargs):
             return
 
         return empty_fn
@@ -321,18 +321,18 @@ tqdm = _tqdm_cls()
 
 
 def is_progress_bar_enabled() -> bool:
-    """Return a boolean indicating whether tqdm progress bars are enabled."""
+
     global _tqdm_active
     return bool(_tqdm_active)
 
 
 def enable_progress_bar():
-    """Enable tqdm progress bar."""
+
     global _tqdm_active
     _tqdm_active = True
 
 
 def disable_progress_bar():
-    """Disable tqdm progress bar."""
+
     global _tqdm_active
     _tqdm_active = False
